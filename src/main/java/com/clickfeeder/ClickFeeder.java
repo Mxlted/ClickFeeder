@@ -9,6 +9,7 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.protocol.game.ServerboundSetCarriedItemPacket;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.ContainerInput;
@@ -85,27 +86,27 @@ public class ClickFeeder implements ClientModInitializer {
             long gameTime = world.getGameTime();
             pruneRecentAdultFeeds(gameTime);
 
-            List<Animal> animals = findFeedableAnimals(world, localPlayer, held);
-            if (animals.isEmpty()) {
+            List<Mob> mobs = findFeedableMobs(world, localPlayer, held);
+            if (mobs.isEmpty()) {
                 return InteractionResult.PASS;
             }
 
             int[] foodCounts = snapshotFoodCounts(localPlayer.getInventory(), foodItem);
             int availableFood = countAvailableFood(localPlayer, foodCounts);
-            int animalsToFeed = Math.min(animals.size(), Math.min(availableFood, settings.maxFeedsPerClick));
+            int mobsToFeed = Math.min(mobs.size(), Math.min(availableFood, settings.maxFeedsPerClick));
 
-            if (animalsToFeed == 0) {
+            if (mobsToFeed == 0) {
                 return InteractionResult.PASS;
             }
 
             int attempts = 0;
 
-            for (Animal animal : animals) {
-                if (attempts >= animalsToFeed) {
+            for (Mob mob : mobs) {
+                if (attempts >= mobsToFeed) {
                     break;
                 }
 
-                if (!isTargetableAnimal(animal, localPlayer)) {
+                if (!isTargetableMob(mob, localPlayer)) {
                     continue;
                 }
 
@@ -114,21 +115,21 @@ public class ClickFeeder implements ClientModInitializer {
                 }
 
                 ItemStack handStack = localPlayer.getMainHandItem();
-                if (!canFeedAnimal(animal, localPlayer, handStack)) {
+                if (!canFeedMob(mob, localPlayer, handStack)) {
                     continue;
                 }
 
-                boolean adultFeedAttempt = !animal.canAgeUp();
+                boolean adultFeedAttempt = mob instanceof Animal animal && !animal.canAgeUp();
                 attempts++;
                 InteractionResult result = gameMode.interact(
                     localPlayer,
-                    animal,
-                    new EntityHitResult(animal),
+                    mob,
+                    new EntityHitResult(mob),
                     InteractionHand.MAIN_HAND
                 );
                 if (result.consumesAction()) {
                     noteFoodConsumed(localPlayer, foodCounts);
-                    if (adultFeedAttempt) {
+                    if (adultFeedAttempt && mob instanceof Animal animal) {
                         rememberAdultFeed(animal, gameTime);
                     }
                 }
@@ -138,32 +139,36 @@ public class ClickFeeder implements ClientModInitializer {
         });
     }
 
-    private static List<Animal> findFeedableAnimals(Level world, LocalPlayer player, ItemStack food) {
+    private static List<Mob> findFeedableMobs(Level world, LocalPlayer player, ItemStack food) {
         AABB box = player.getBoundingBox().inflate(SettingsStore.get().feedRadius);
-        List<Animal> animals = world.getEntitiesOfClass(
-            Animal.class,
+        List<Mob> mobs = world.getEntitiesOfClass(
+            Mob.class,
             box,
-            animal -> canFeedAnimal(animal, player, food)
+            mob -> canFeedMob(mob, player, food)
         );
-        animals.sort(Comparator.comparingDouble(animal -> animal.distanceToSqr(player)));
-        return animals;
+        mobs.sort(Comparator.comparingDouble(mob -> mob.distanceToSqr(player)));
+        return mobs;
     }
 
-    private static boolean canFeedAnimal(Animal animal, LocalPlayer player, ItemStack food) {
-        return isTargetableAnimal(animal, player) && animal.isFood(food);
+    private static boolean canFeedMob(Mob mob, LocalPlayer player, ItemStack food) {
+        return isTargetableMob(mob, player) && SettingsStore.rules().canFeed(mob.getType(), food);
     }
 
-    private static boolean isTargetableAnimal(Animal animal, LocalPlayer player) {
+    private static boolean isTargetableMob(Mob mob, LocalPlayer player) {
         int radius = SettingsStore.get().feedRadius;
-        return animal.isAlive()
-            && !animal.isRemoved()
-            && animal.distanceToSqr(player) <= radius * radius
-            && player.isWithinEntityInteractionRange(animal, 0.0)
-            && player.hasLineOfSight(animal)
-            && canUseFoodOn(animal, player.level().getGameTime());
+        return mob.isAlive()
+            && !mob.isRemoved()
+            && mob.distanceToSqr(player) <= radius * radius
+            && player.isWithinEntityInteractionRange(mob, 0.0)
+            && player.hasLineOfSight(mob)
+            && canUseFoodOn(mob, player.level().getGameTime());
     }
 
-    private static boolean canUseFoodOn(Animal animal, long gameTime) {
+    private static boolean canUseFoodOn(Mob mob, long gameTime) {
+        if (!(mob instanceof Animal animal)) {
+            return true;
+        }
+
         if (animal.isBaby()) {
             return SettingsStore.get().feedBabies && animal.canAgeUp();
         }

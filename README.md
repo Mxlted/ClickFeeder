@@ -30,8 +30,24 @@ You can also create or edit `config/clickfeeder.json` while Minecraft is closed.
 | Restock from inventory | `restockInventory` | `true` |
 | Feed baby animals | `feedBabies` | `false` |
 | Sneak to bypass | `sneakBypass` | `false` |
+| Feeding targets | `entities` | vanilla animals |
+| Feeding foods | `foods` | vanilla breeding food |
 
 Enable **Sneak to bypass** to use food normally while sneaking.
+
+### Feeding whitelists
+
+`entities` and `foods` are the two whitelists: a mob is fed only when its entity type is in `entities` and the
+held item is in `foods`. Both accept registry ids (`minecraft:pig`, `minecraft:potato`) or tags
+(`#minecraft:cow_food`).
+
+The defaults ship with the mod: the vanilla animals for `entities`, and the union of the vanilla breeding-food
+item tags for `foods`. Ids that do not exist in the running Minecraft version are skipped. Removing an entry
+disables that combination.
+
+The two lists are independent, so a food is tried for every listed entity; combinations the game does not
+recognise are rejected by the server. Because ClickFeeder is client-side, the server always decides whether an
+interaction is accepted.
 
 ## Build from source
 

@@ -17,6 +17,7 @@ public final class SettingsStore {
     private static final Logger LOGGER = LoggerFactory.getLogger("clickfeeder");
     private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("clickfeeder.json");
     private static Settings settings = new Settings();
+    private static FeedRules rules = FeedRules.empty();
 
     private SettingsStore() {
     }
@@ -25,8 +26,14 @@ public final class SettingsStore {
         return settings;
     }
 
+    public static FeedRules rules() {
+        return rules;
+    }
+
     public static void load() {
         if (!Files.exists(CONFIG_PATH)) {
+            settings.validate();
+            rules = FeedRules.compile(settings.entities, settings.foods);
             return;
         }
 
@@ -36,9 +43,14 @@ public final class SettingsStore {
                 throw new IllegalArgumentException("Empty settings");
             }
             loaded.validate();
+            FeedRules loadedRules = FeedRules.compile(loaded.entities, loaded.foods);
             settings = loaded;
+            rules = loadedRules;
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("Could not read {}, using default settings", CONFIG_PATH, e);
+            settings = new Settings();
+            settings.validate();
+            rules = FeedRules.compile(settings.entities, settings.foods);
         }
     }
 
@@ -55,7 +67,9 @@ public final class SettingsStore {
             } catch (AtomicMoveNotSupportedException e) {
                 Files.move(temporary, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING);
             }
+            FeedRules savedRules = FeedRules.compile(saved.entities, saved.foods);
             settings = saved;
+            rules = savedRules;
         } catch (IOException | RuntimeException e) {
             LOGGER.warn("Could not save {}", CONFIG_PATH, e);
         } finally {

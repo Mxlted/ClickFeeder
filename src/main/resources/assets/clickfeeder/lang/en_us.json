@@ -13,6 +13,11 @@
     "clickfeeder.settings.restockInventory.tooltip": "Move matching food from your inventory into the selected hotbar slot when needed.",
     "clickfeeder.settings.feedBabies": "Feed baby animals",
     "clickfeeder.settings.feedBabies.tooltip": "Allow food to be used to speed up baby animal growth.",
+    "clickfeeder.settings.entities": "Feeding targets",
+    "clickfeeder.settings.entities.tooltip": "Entity ids such as minecraft:pig, or #tags. Defaults to every vanilla animal. An entity is only fed when it is in this list and the held item is in the food list.",
+    "clickfeeder.settings.foods": "Feeding foods",
+    "clickfeeder.settings.foods.tooltip": "Item ids such as minecraft:potato, or #tags. Defaults to vanilla breeding food. The server can still reject a combination.",
+    "clickfeeder.settings.whitelist.invalid": "Use an id like minecraft:pig or a tag like #minecraft:cow_food.",
     "clickfeeder.settings.sneakBypass": "Sneak to bypass",
     "clickfeeder.settings.sneakBypass.tooltip": "Hold sneak to use food normally without nearby feeding."
 }
