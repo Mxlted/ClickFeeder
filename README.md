@@ -30,24 +30,28 @@ You can also create or edit `config/clickfeeder.json` while Minecraft is closed.
 | Restock from inventory | `restockInventory` | `true` |
 | Feed baby animals | `feedBabies` | `false` |
 | Sneak to bypass | `sneakBypass` | `false` |
-| Feeding targets | `entities` | vanilla animals |
-| Feeding foods | `foods` | vanilla breeding food |
+| Allowed mobs | `entities` | `["*"]` |
+| Allowed foods | `foods` | `["*"]` |
+| Extra feeding pairs | `extraPairs` | `[]` |
 
 Enable **Sneak to bypass** to use food normally while sneaking.
 
-### Feeding whitelists
+### Feeding filters
 
-`entities` and `foods` are the two whitelists: a mob is fed only when its entity type is in `entities` and the
-held item is in `foods`. Both accept registry ids (`minecraft:pig`, `minecraft:potato`) or tags
-(`#minecraft:cow_food`).
+By default, ClickFeeder checks which foods each animal accepts. In a mixed herd, wheat goes to cows and sheep, and carrots or potatoes go to pigs. Incompatible animals don't count toward the click limit.
 
-The defaults ship with the mod: the vanilla animals for `entities`, and the union of the vanilla breeding-food
-item tags for `foods`. Ids that do not exist in the running Minecraft version are skipped. Removing an entry
-disables that combination.
+To feed only pigs with their usual foods, use these settings in `config/clickfeeder.json`.
 
-The two lists are independent, so a food is tried for every listed entity; combinations the game does not
-recognise are rejected by the server. Because ClickFeeder is client-side, the server always decides whether an
-interaction is accepted.
+```json
+{
+  "entities": ["minecraft:pig"],
+  "foods": ["#minecraft:pig_food"]
+}
+```
+
+Both filters must match. Replace `*` with IDs or `#tags` to narrow either list. Omit a filter or use `["*"]` to leave it unrestricted. An empty `entities` or `foods` list blocks all feeding.
+
+For custom server rules, add specific combinations to `extraPairs`, such as `["example:yak=#minecraft:cow_food"]`. Use a mob ID or tag on the left and an item ID or tag on the right. Both filters still apply. Only add pairs your server supports, since right-clicking a mob can trigger other actions. Each attempt counts toward the limit even if the server rejects it.
 
 ## Build from source
 

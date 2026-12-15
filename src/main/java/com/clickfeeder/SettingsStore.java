@@ -13,65 +13,76 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 
 public final class SettingsStore {
-    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
+    private static final Gson GSON = new GsonBuilder().setPrettyPrinting().disableHtmlEscaping().create();
     private static final Logger LOGGER = LoggerFactory.getLogger("clickfeeder");
-    private static final Path CONFIG_PATH = FabricLoader.getInstance().getConfigDir().resolve("clickfeeder.json");
     private static Settings settings = new Settings();
-    private static FeedRules rules = FeedRules.empty();
+    private static FeedRules rules;
 
     private SettingsStore() {
+    }
+
+    private static Path configFile() {
+        return FabricLoader.getInstance().getConfigDir().resolve("clickfeeder.json");
     }
 
     public static Settings get() {
         return settings;
     }
 
-    public static FeedRules rules() {
+    static FeedRules rules() {
         return rules;
     }
 
     public static void load() {
-        if (!Files.exists(CONFIG_PATH)) {
-            settings.validate();
-            rules = FeedRules.compile(settings.entities, settings.foods);
-            return;
+        load(configFile());
+    }
+
+    static void load(Path path) {
+        Settings loaded = read(path);
+        loaded.validate();
+        rules = new FeedRules(loaded);
+        settings = loaded;
+    }
+
+    private static Settings read(Path path) {
+        if (!Files.exists(path)) {
+            return new Settings();
         }
 
-        try (var reader = Files.newBufferedReader(CONFIG_PATH)) {
+        try (var reader = Files.newBufferedReader(path)) {
             Settings loaded = GSON.fromJson(reader, Settings.class);
             if (loaded == null) {
                 throw new IllegalArgumentException("Empty settings");
             }
-            loaded.validate();
-            FeedRules loadedRules = FeedRules.compile(loaded.entities, loaded.foods);
-            settings = loaded;
-            rules = loadedRules;
+            return loaded;
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Could not read {}, using default settings", CONFIG_PATH, e);
-            settings = new Settings();
-            settings.validate();
-            rules = FeedRules.compile(settings.entities, settings.foods);
+            LOGGER.warn("Could not read {}, using default settings", path, e);
+            return new Settings();
         }
     }
 
     public static void save(Settings updated) {
-        Settings saved = updated.copy();
-        saved.validate();
+        save(configFile(), updated);
+    }
+
+    static void save(Path path, Settings updated) {
         Path temporary = null;
         try {
-            Files.createDirectories(CONFIG_PATH.getParent());
-            temporary = Files.createTempFile(CONFIG_PATH.getParent(), "clickfeeder-", ".tmp");
+            Settings saved = updated.copy();
+            saved.validate();
+            FeedRules savedRules = new FeedRules(saved);
+            Files.createDirectories(path.getParent());
+            temporary = Files.createTempFile(path.getParent(), "clickfeeder-", ".tmp");
             Files.writeString(temporary, GSON.toJson(saved) + System.lineSeparator());
             try {
-                Files.move(temporary, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
             } catch (AtomicMoveNotSupportedException e) {
-                Files.move(temporary, CONFIG_PATH, StandardCopyOption.REPLACE_EXISTING);
+                Files.move(temporary, path, StandardCopyOption.REPLACE_EXISTING);
             }
-            FeedRules savedRules = FeedRules.compile(saved.entities, saved.foods);
             settings = saved;
             rules = savedRules;
         } catch (IOException | RuntimeException e) {
-            LOGGER.warn("Could not save {}", CONFIG_PATH, e);
+            LOGGER.warn("Could not save {}", path, e);
         } finally {
             if (temporary != null) {
                 try {

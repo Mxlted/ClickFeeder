@@ -5,7 +5,8 @@ import java.util.LinkedHashSet;
 import java.util.List;
 
 public class Settings {
-    private static final int MAX_WHITELIST_ENTRIES = 256;
+    public static final int MAX_FILTER_ENTRIES = 256;
+    static final List<String> UNRESTRICTED = List.of("*");
 
     public boolean enabled = true;
     public int feedRadius = 5;
@@ -14,8 +15,9 @@ public class Settings {
     public boolean restockInventory = true;
     public boolean feedBabies = false;
     public boolean sneakBypass = false;
-    public List<String> entities = null;
-    public List<String> foods = null;
+    public List<String> entities = new ArrayList<>(UNRESTRICTED);
+    public List<String> foods = new ArrayList<>(UNRESTRICTED);
+    public List<String> extraPairs = new ArrayList<>();
 
     public Settings copy() {
         Settings copy = new Settings();
@@ -26,21 +28,23 @@ public class Settings {
         copy.restockInventory = restockInventory;
         copy.feedBabies = feedBabies;
         copy.sneakBypass = sneakBypass;
-        copy.entities = entities == null ? null : new ArrayList<>(entities);
-        copy.foods = foods == null ? null : new ArrayList<>(foods);
+        copy.entities = new ArrayList<>(entities);
+        copy.foods = new ArrayList<>(foods);
+        copy.extraPairs = new ArrayList<>(extraPairs);
         return copy;
     }
 
     public void validate() {
         feedRadius = Math.clamp(feedRadius, 1, 8);
         maxFeedsPerClick = Math.clamp(maxFeedsPerClick, 1, 64);
-        entities = entities == null ? VanillaDefaults.entityIds() : normalize(entities);
-        foods = foods == null ? VanillaDefaults.foodIds() : normalize(foods);
+        entities = normalize(entities, UNRESTRICTED);
+        foods = normalize(foods, UNRESTRICTED);
+        extraPairs = normalize(extraPairs, List.of());
     }
 
-    private static List<String> normalize(List<String> entries) {
+    private static List<String> normalize(List<String> entries, List<String> defaults) {
         if (entries == null) {
-            return new ArrayList<>();
+            return new ArrayList<>(defaults);
         }
 
         LinkedHashSet<String> unique = new LinkedHashSet<>();
@@ -53,7 +57,7 @@ public class Settings {
                 continue;
             }
             unique.add(trimmed);
-            if (unique.size() >= MAX_WHITELIST_ENTRIES) {
+            if (unique.size() >= MAX_FILTER_ENTRIES) {
                 break;
             }
         }

@@ -1,12 +1,13 @@
 package com.clickfeeder.config;
 
+import com.clickfeeder.FeedRules;
 import com.clickfeeder.Settings;
 import com.clickfeeder.SettingsStore;
 import me.shedaniel.clothconfig2.api.ConfigBuilder;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
 
+import java.util.List;
 import java.util.Optional;
 
 public final class SettingsScreen {
@@ -16,7 +17,6 @@ public final class SettingsScreen {
     public static Screen create(Screen parent) {
         Settings settings = SettingsStore.get().copy();
         Settings defaults = new Settings();
-        defaults.validate();
         ConfigBuilder builder = ConfigBuilder.create()
             .setParentScreen(parent)
             .setTitle(Component.translatable("clickfeeder.settings.title"))
@@ -70,7 +70,8 @@ public final class SettingsScreen {
                 Component.translatable("clickfeeder.settings.entities"), settings.entities)
             .setDefaultValue(defaults.entities)
             .setTooltip(Component.translatable("clickfeeder.settings.entities.tooltip"))
-            .setCellErrorSupplier(SettingsScreen::validateWhitelistEntry)
+            .setCellErrorSupplier(SettingsScreen::validateFilterEntry)
+            .setErrorSupplier(SettingsScreen::validateFilter)
             .setExpanded(false)
             .setSaveConsumer(value -> settings.entities = value)
             .build());
@@ -79,9 +80,21 @@ public final class SettingsScreen {
                 Component.translatable("clickfeeder.settings.foods"), settings.foods)
             .setDefaultValue(defaults.foods)
             .setTooltip(Component.translatable("clickfeeder.settings.foods.tooltip"))
-            .setCellErrorSupplier(SettingsScreen::validateWhitelistEntry)
+            .setCellErrorSupplier(SettingsScreen::validateFilterEntry)
+            .setErrorSupplier(SettingsScreen::validateFilter)
             .setExpanded(false)
             .setSaveConsumer(value -> settings.foods = value)
+            .build());
+
+        category.addEntry(entries.startStrList(
+                Component.translatable("clickfeeder.settings.extraPairs"), settings.extraPairs)
+            .setDefaultValue(defaults.extraPairs)
+            .setTooltip(Component.translatable("clickfeeder.settings.extraPairs.tooltip"))
+            .setCellErrorSupplier(value -> FeedRules.isValidPair(value.trim())
+                ? Optional.empty() : Optional.of(Component.translatable("clickfeeder.settings.extraPairs.invalid")))
+            .setErrorSupplier(SettingsScreen::validateSize)
+            .setExpanded(false)
+            .setSaveConsumer(value -> settings.extraPairs = value)
             .build());
 
         category.addEntry(entries.startBooleanToggle(
@@ -94,16 +107,20 @@ public final class SettingsScreen {
         return builder.build();
     }
 
-    private static Optional<Component> validateWhitelistEntry(String value) {
-        String entry = value == null ? "" : value.trim();
-        if (entry.isEmpty()) {
-            return Optional.empty();
-        }
+    private static Optional<Component> validateFilterEntry(String value) {
+        return FeedRules.isValidFilter(value.trim())
+            ? Optional.empty() : Optional.of(Component.translatable("clickfeeder.settings.whitelist.invalid"));
+    }
 
-        Identifier id = Identifier.tryParse(entry.startsWith("#") ? entry.substring(1) : entry);
-        if (id == null) {
-            return Optional.of(Component.translatable("clickfeeder.settings.whitelist.invalid"));
+    private static Optional<Component> validateFilter(List<String> entries) {
+        if (entries.size() > 1 && entries.stream().anyMatch(entry -> entry.trim().equals("*"))) {
+            return Optional.of(Component.translatable("clickfeeder.settings.whitelist.wildcard"));
         }
-        return Optional.empty();
+        return validateSize(entries);
+    }
+
+    private static Optional<Component> validateSize(List<String> entries) {
+        return entries.size() <= Settings.MAX_FILTER_ENTRIES ? Optional.empty()
+            : Optional.of(Component.translatable("clickfeeder.settings.whitelist.limit", Settings.MAX_FILTER_ENTRIES));
     }
 }

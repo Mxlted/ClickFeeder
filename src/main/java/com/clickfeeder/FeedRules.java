@@ -1,154 +1,129 @@
 package com.clickfeeder;
 
 import net.minecraft.core.Holder;
+import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
-/**
- * Compiled form of the feeding whitelists.
- *
- * <p>An entry is either a registry id ({@code minecraft:pig}, {@code mymod:animal}) or a tag
- * ({@code #minecraft:pig_food}). An entity is fed only when its type is in the entity list and the
- * held item is in the food list; both lists are populated with the vanilla values by default, so
- * removing an entry disables that combination. The server is still the authority on whether the
- * interaction is accepted.
- */
+/** Filters narrow Minecraft's feeding rules. Only an explicit pair adds a new interaction. */
 public final class FeedRules {
     private static final Logger LOGGER = LoggerFactory.getLogger(ClickFeeder.MOD_ID);
-    private static final FeedRules EMPTY = new FeedRules(Set.of(), Set.of(), Set.of(), Set.of());
 
-    private final Set<EntityType<?>> entities;
-    private final Set<TagKey<EntityType<?>>> entityTags;
-    private final Set<Item> foods;
-    private final Set<TagKey<Item>> foodTags;
+    private final Predicate<EntityType<?>> entities;
+    private final Predicate<Item> foods;
+    private final List<ExtraPair> extraPairs = new ArrayList<>();
 
-    private FeedRules(
-        Set<EntityType<?>> entities,
-        Set<TagKey<EntityType<?>>> entityTags,
-        Set<Item> foods,
-        Set<TagKey<Item>> foodTags
-    ) {
-        this.entities = entities;
-        this.entityTags = entityTags;
-        this.foods = foods;
-        this.foodTags = foodTags;
-    }
+    private record ExtraPair(Predicate<EntityType<?>> entity, Predicate<Item> food) {}
 
-    public static FeedRules empty() {
-        return EMPTY;
-    }
-
-    public static FeedRules compile(List<String> entityEntries, List<String> foodEntries) {
-        if ((entityEntries == null || entityEntries.isEmpty()) && (foodEntries == null || foodEntries.isEmpty())) {
-            return EMPTY;
-        }
-
-        Set<EntityType<?>> entities = new HashSet<>();
-        Set<TagKey<EntityType<?>>> entityTags = new HashSet<>();
-        for (String entry : entityEntries == null ? List.<String>of() : entityEntries) {
-            Identifier id = parseEntry(entry, "entity");
-            if (id == null) {
+    FeedRules(Settings settings) {
+        entities = compile(BuiltInRegistries.ENTITY_TYPE, settings.entities);
+        foods = compile(BuiltInRegistries.ITEM, settings.foods);
+        for (String entry : settings.extraPairs) {
+            String[] pair = parsePair(entry);
+            if (pair == null) {
+                LOGGER.warn("Ignoring invalid ClickFeeder pair '{}'", entry);
                 continue;
             }
-            if (isTag(entry)) {
-                entityTags.add(TagKey.create(Registries.ENTITY_TYPE, id));
-            } else if (BuiltInRegistries.ENTITY_TYPE.containsKey(id)) {
-                entities.add(BuiltInRegistries.ENTITY_TYPE.getValue(id));
-            } else {
-                LOGGER.warn("Unknown entity type '{}' in the ClickFeeder entity whitelist", id);
-            }
+            extraPairs.add(new ExtraPair(
+                compile(BuiltInRegistries.ENTITY_TYPE, List.of(pair[0])),
+                compile(BuiltInRegistries.ITEM, List.of(pair[1]))
+            ));
         }
-
-        Set<Item> foods = new HashSet<>();
-        Set<TagKey<Item>> foodTags = new HashSet<>();
-        for (String entry : foodEntries == null ? List.<String>of() : foodEntries) {
-            Identifier id = parseEntry(entry, "food");
-            if (id == null) {
-                continue;
-            }
-            if (isTag(entry)) {
-                foodTags.add(TagKey.create(Registries.ITEM, id));
-            } else if (BuiltInRegistries.ITEM.containsKey(id)) {
-                foods.add(BuiltInRegistries.ITEM.getValue(id));
-            } else {
-                LOGGER.warn("Unknown item '{}' in the ClickFeeder food whitelist", id);
-            }
-        }
-
-        return new FeedRules(entities, entityTags, foods, foodTags);
     }
 
-    public boolean canFeed(EntityType<?> type, ItemStack food) {
-        return canFeedItem(type, food.getItem());
+    boolean allowsFood(ItemStack stack) {
+        return !stack.isEmpty() && foods.test(stack.getItem());
     }
 
-    public boolean canFeedItem(EntityType<?> type, Item food) {
-        return matchesEntityType(type) && matchesFoodItem(food);
-    }
-
-    private boolean matchesEntityType(EntityType<?> type) {
-        if (entities.isEmpty() && entityTags.isEmpty()) {
+    boolean canFeed(Mob mob, ItemStack stack) {
+        if (!entities.test(mob.getType()) || !allowsFood(stack)) {
             return false;
         }
-
-        if (entities.contains(type)) {
+        if (mob instanceof Animal animal && animal.isFood(stack)) {
             return true;
         }
-
-        Holder<EntityType<?>> holder = BuiltInRegistries.ENTITY_TYPE.wrapAsHolder(type);
-        for (TagKey<EntityType<?>> tag : entityTags) {
-            if (holder.is(tag)) {
+        for (ExtraPair pair : extraPairs) {
+            if (pair.entity.test(mob.getType()) && pair.food.test(stack.getItem())) {
                 return true;
             }
         }
-
         return false;
     }
 
-    private boolean matchesFoodItem(Item item) {
-        if (foods.isEmpty() && foodTags.isEmpty()) {
-            return false;
+    private static <T> Predicate<T> compile(Registry<T> registry, List<String> entries) {
+        if (entries.equals(Settings.UNRESTRICTED)) {
+            return value -> true;
         }
 
-        if (foods.contains(item)) {
-            return true;
-        }
-
-        Holder<Item> holder = BuiltInRegistries.ITEM.wrapAsHolder(item);
-        for (TagKey<Item> tag : foodTags) {
-            if (holder.is(tag)) {
-                return true;
+        Set<T> values = new HashSet<>();
+        Set<TagKey<T>> tags = new HashSet<>();
+        for (String entry : entries) {
+            Identifier id = parseId(entry);
+            if (id == null) {
+                LOGGER.warn("Ignoring invalid ClickFeeder filter '{}'", entry);
+            } else if (entry.startsWith("#")) {
+                tags.add(TagKey.create(registry.key(), id));
+            } else {
+                registry.getOptional(id).ifPresentOrElse(values::add,
+                    () -> LOGGER.warn("Ignoring unknown ClickFeeder ID '{}' in {}", id, registry.key()));
             }
         }
 
-        return false;
+        if (tags.isEmpty()) {
+            return values::contains;
+        }
+        // Servers can replace tag membership after the config has been loaded.
+        return value -> {
+            if (values.contains(value)) {
+                return true;
+            }
+            Holder<T> holder = registry.wrapAsHolder(value);
+            for (TagKey<T> tag : tags) {
+                if (holder.is(tag)) {
+                    return true;
+                }
+            }
+            return false;
+        };
     }
 
-    private static boolean isTag(String entry) {
-        return entry.startsWith("#");
+    public static boolean isValidFilter(String entry) {
+        return "*".equals(entry) || parseId(entry) != null;
     }
 
-    private static Identifier parseEntry(String entry, String kind) {
-        if (entry == null) {
+    public static boolean isValidPair(String entry) {
+        return parsePair(entry) != null;
+    }
+
+    private static String[] parsePair(String entry) {
+        String[] parts = entry.split("=", -1);
+        if (parts.length != 2) {
             return null;
         }
+        parts[0] = parts[0].trim();
+        parts[1] = parts[1].trim();
+        return parseId(parts[0]) != null && parseId(parts[1]) != null ? parts : null;
+    }
 
-        String value = isTag(entry) ? entry.substring(1) : entry;
-        Identifier id = Identifier.tryParse(value);
-        if (id == null) {
-            LOGGER.warn("Ignoring invalid {} whitelist entry '{}'", kind, entry);
+    private static Identifier parseId(String entry) {
+        String value = entry.startsWith("#") ? entry.substring(1) : entry;
+        if (value.isEmpty() || value.startsWith(":") || value.endsWith(":")) {
+            return null;
         }
-        return id;
+        return Identifier.tryParse(value);
     }
 }
