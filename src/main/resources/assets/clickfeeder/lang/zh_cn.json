@@ -1,0 +1,23 @@
+{
+    "clickfeeder.settings.title": "ClickFeeder 设置",
+    "clickfeeder.settings.general": "通用",
+    "clickfeeder.settings.enabled": "启用",
+    "clickfeeder.settings.enabled.tooltip": "启用附近批量喂食",
+    "clickfeeder.settings.feedRadius": "搜索半径",
+    "clickfeeder.settings.feedRadius.tooltip": "搜索距离（方块）",
+    "clickfeeder.settings.maxFeedsPerClick": "每次点击喂食数量",
+    "clickfeeder.settings.maxFeedsPerClick.tooltip": "单次点击最多喂食的动物数量",
+    "clickfeeder.settings.switchHotbar": "切换快捷栏",
+    "clickfeeder.settings.switchHotbar.tooltip": "使用其他快捷栏槽位中的同类食物",
+    "clickfeeder.settings.restockInventory": "从物品栏补充",
+    "clickfeeder.settings.restockInventory.tooltip": "需要时从物品栏把同类食物移到当前选中的快捷栏槽位",
+    "clickfeeder.settings.feedBabies": "喂养幼年动物",
+    "clickfeeder.settings.feedBabies.tooltip": "允许用食物加速幼年动物成长",
+    "clickfeeder.settings.entities": "喂食对象",
+    "clickfeeder.settings.entities.tooltip": "实体 ID（如 minecraft:pig）或 #标签;只有实体在此列表中且手持物品在食物列表中时才会喂食",
+    "clickfeeder.settings.foods": "喂食食物",
+    "clickfeeder.settings.foods.tooltip": "物品 ID（如 minecraft:potato）或 #标签",
+    "clickfeeder.settings.whitelist.invalid": "请使用合法的 ID 或标签（minecraft:pig, #minecraft:cow_food）",
+    "clickfeeder.settings.sneakBypass": "潜行时绕过",
+    "clickfeeder.settings.sneakBypass.tooltip": "潜行时不触发批量喂食"
+}
