@@ -35,7 +35,10 @@ public class ClickFeeder implements ClientModInitializer {
     private static final int HOTBAR_SIZE = Inventory.SELECTION_SIZE;
     private static final int INVENTORY_SIZE = Inventory.INVENTORY_SIZE;
     private static final long ADULT_FEED_RETRY_DELAY_TICKS = 40L;
+    // Vanilla's five-minute breeding cooldown.
+    private static final long ATTEMPT_MEMORY_TICKS = 6000L;
     private static final Map<UUID, Long> RECENT_ADULT_FEEDS = new HashMap<>();
+    private static final Map<UUID, Long> LAST_ATTEMPTS = new HashMap<>();
     private static Level lastWorld;
 
     @Override
@@ -45,8 +48,7 @@ public class ClickFeeder implements ClientModInitializer {
 
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (lastWorld != client.level || client.player == null) {
-                RECENT_ADULT_FEEDS.clear();
-                lastWorld = client.level;
+                resetFeedHistory(client.level);
             }
         });
 
@@ -85,11 +87,10 @@ public class ClickFeeder implements ClientModInitializer {
         }
 
         if (lastWorld != world) {
-            RECENT_ADULT_FEEDS.clear();
-            lastWorld = world;
+            resetFeedHistory(world);
         }
         long gameTime = world.getGameTime();
-        pruneRecentAdultFeeds(gameTime);
+        pruneFeedHistory(gameTime);
 
         AABB box = player.getBoundingBox().inflate(settings.feedRadius);
         List<Mob> mobs = world.getEntitiesOfClass(
@@ -100,7 +101,10 @@ public class ClickFeeder implements ClientModInitializer {
         if (mobs.isEmpty()) {
             return InteractionResult.PASS;
         }
-        mobs.sort(Comparator.comparingDouble(mob -> mob.distanceToSqr(player)));
+        // The client cannot see love mode or breeding cooldowns, so let untried mobs go
+        // first. Otherwise the nearest ones use up every click in a large herd.
+        mobs.sort(Comparator.<Mob>comparingLong(mob -> LAST_ATTEMPTS.getOrDefault(mob.getUUID(), Long.MIN_VALUE))
+            .thenComparingDouble(mob -> mob.distanceToSqr(player)));
 
         Item foodItem = held.getItem();
         int[] foodCounts = snapshotFoodCounts(player.getInventory(), foodItem, settings);
@@ -126,6 +130,7 @@ public class ClickFeeder implements ClientModInitializer {
 
             boolean adultFeedAttempt = mob instanceof Animal animal && !animal.isBaby();
             attempts++;
+            LAST_ATTEMPTS.put(mob.getUUID(), gameTime);
             InteractionResult result = gameMode.interact(
                 player, mob, new EntityHitResult(mob), InteractionHand.MAIN_HAND
             );
@@ -329,7 +334,16 @@ public class ClickFeeder implements ClientModInitializer {
         return retryAfter != null && retryAfter > gameTime;
     }
 
-    private static void pruneRecentAdultFeeds(long gameTime) {
+    private static void resetFeedHistory(Level world) {
+        RECENT_ADULT_FEEDS.clear();
+        LAST_ATTEMPTS.clear();
+        lastWorld = world;
+    }
+
+    private static void pruneFeedHistory(long gameTime) {
+        LAST_ATTEMPTS.values().removeIf(
+            attempted -> attempted > gameTime || gameTime - attempted >= ATTEMPT_MEMORY_TICKS
+        );
         Iterator<Map.Entry<UUID, Long>> iterator = RECENT_ADULT_FEEDS.entrySet().iterator();
         while (iterator.hasNext()) {
             long retryAfter = iterator.next().getValue();

@@ -2,7 +2,7 @@
 
 ClickFeeder is a client-side Fabric mod that lets you feed multiple animals with one right-click.
 
-**Supported Minecraft versions** · 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4
+**Supported Minecraft versions** · 26.1, 26.1.1, 26.1.2, 26.2, 26.3, 26.4, 26.4.1
 
 ## Usage
 
@@ -10,7 +10,7 @@ Download the JAR from [GitHub Releases](https://github.com/Mxlted/ClickFeeder/re
 
 Hold breeding food in your main hand and **right-click into the air**. For example, use wheat near cows or sheep.
 
-- By default, each click feeds up to 20 adult animals in a 5-block radius, nearest first.
+- By default, each click feeds up to 20 adult animals in a 5-block radius. Animals you haven't fed recently go first, then the nearest.
 - Animals must be visible and within normal interaction reach, even if you increase the search radius. Server rules can still block feeding.
 - When a stack runs out, ClickFeeder switches to matching food in another hotbar slot or restocks from your inventory.
 - If no animals qualify, the item works as usual.

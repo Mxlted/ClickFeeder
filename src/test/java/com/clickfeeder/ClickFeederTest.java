@@ -245,6 +245,51 @@ class ClickFeederTest {
         assertEquals(List.of(pig, pig), herd.attempts);
     }
 
+    @Test
+    void slowClicksRotateThroughAHerdLargerThanTheLimit() {
+        Cow near = mob(Cow.class, "cow");
+        Cow middle = mob(Cow.class, "cow");
+        Herd herd = new Herd(new ItemStack(Items.WHEAT, 64), cow, middle, near);
+        when(middle.distanceToSqr(herd.player)).thenReturn(4.0);
+        when(cow.distanceToSqr(herd.player)).thenReturn(9.0);
+        when(herd.world.getGameTime()).thenReturn(100L, 160L, 220L);
+        settings.maxFeedsPerClick = 2;
+        herd.click();
+        assertEquals(List.of(near, middle), herd.attempts);
+        herd.click();
+        assertEquals(List.of(near, middle, cow, near), herd.attempts);
+        herd.click();
+        // The middle cow has waited longest. The other two tie, so the nearer one goes next.
+        assertEquals(List.of(near, middle, cow, near, middle, near), herd.attempts);
+    }
+
+    @Test
+    void rejectedMobsAlsoGiveOthersATurn() {
+        Mob near = mob(Mob.class, "villager");
+        Mob far = mob(Mob.class, "villager");
+        settings.extraPairs = List.of("villager=bread");
+        settings.maxFeedsPerClick = 1;
+        Herd herd = new Herd(new ItemStack(Items.BREAD, 5), far, near);
+        when(far.distanceToSqr(herd.player)).thenReturn(4.0);
+        when(herd.world.getGameTime()).thenReturn(100L, 101L);
+        herd.result = InteractionResult.PASS;
+        herd.click();
+        herd.click();
+        assertEquals(List.of(near, far), herd.attempts);
+    }
+
+    @Test
+    void nearestFirstOrderReturnsAfterTheBreedingCooldown() {
+        Cow near = mob(Cow.class, "cow");
+        Herd herd = new Herd(new ItemStack(Items.WHEAT, 5), cow, near);
+        when(cow.distanceToSqr(herd.player)).thenReturn(4.0);
+        when(herd.world.getGameTime()).thenReturn(100L, 6100L);
+        settings.maxFeedsPerClick = 1;
+        herd.click();
+        herd.click();
+        assertEquals(List.of(near, near), herd.attempts);
+    }
+
     private class Herd {
         final Level world = mock(Level.class);
         final LocalPlayer player = mock(LocalPlayer.class);
